@@ -13,6 +13,8 @@ use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class DocumentDelivery
 {
+    public function __construct(private DocumentOperations $operations) {}
+
     public function send(Model $document, string $kind, bool $reminder = false): void
     {
         Cache::lock('document-delivery:'.$kind.':'.$document->id, 120)->block(5, function () use ($document, $kind, $reminder): void {
@@ -24,14 +26,16 @@ class DocumentDelivery
                 throw ValidationException::withMessages(['email' => 'A reminder was already sent within the last 24 hours.']);
             }
             $label = $kind === 'invoices' ? 'Invoice' : 'Quotation';
+            $subject = strtolower($label);
             $number = $kind === 'invoices' ? $document->invoice_number : $document->quotation_number;
             $filename = $label.'-'.preg_replace('/[^A-Za-z0-9_-]/', '-', $number).'.pdf';
+            $pdf = $this->operations->capture($document->user_id, 'pdf', $subject, $document->id, fn () => app(DocumentPdf::class)->render($document, $kind));
             try {
-                Mail::to($document->customer_email)->send(new BusinessDocumentMail(
+                $this->operations->capture($document->user_id, 'email', $subject, $document->id, fn () => Mail::to($document->customer_email)->send(new BusinessDocumentMail(
                     $label, $number, $document->business_name, $document->customer_name, $document->currency,
                     $document instanceof Invoice ? $document->balanceDue() : (string) $document->total,
-                    app(DocumentPdf::class)->render($document, $kind), $filename, $reminder,
-                ));
+                    $pdf, $filename, $reminder,
+                )));
             } catch (TransportExceptionInterface $exception) {
                 report($exception);
                 throw ValidationException::withMessages(['email' => 'The email could not be sent. Please try again later.']);

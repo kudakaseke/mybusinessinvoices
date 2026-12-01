@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\DocumentOperations;
 use App\DocumentPdf;
 use App\DocumentTotals;
 use App\Http\Requests\SaveDocumentRequest;
@@ -116,7 +117,7 @@ class DocumentController extends Controller
         abort(403, 'Saved documents cannot be edited.');
     }
 
-    public function review(SaveDocumentRequest $request, string $kind, DocumentTotals $calculator, DocumentPdf $pdf): View
+    public function review(SaveDocumentRequest $request, string $kind, DocumentTotals $calculator, DocumentPdf $pdf, DocumentOperations $operations): View
     {
         $data = $request->validated();
         $totals = $calculator->calculate($data['items'], $data['vat_rate'], $data['discount_rate']);
@@ -125,7 +126,7 @@ class DocumentController extends Controller
         $itemModel = $kind === 'invoices' ? InvoiceItem::class : QuotationItem::class;
         $document->setRelation('user', $request->user());
         $document->setRelation('items', collect($totals['items'])->map(fn (array $item) => new $itemModel($item)));
-        $pdfData = base64_encode($pdf->render($document, $kind));
+        $pdfData = base64_encode($operations->capture($request->user()->id, 'pdf', $kind === 'invoices' ? 'invoice' : 'quotation', null, fn () => $pdf->render($document, $kind)));
 
         return view('documents.review', compact('document', 'kind', 'data', 'pdfData'));
     }
@@ -135,13 +136,15 @@ class DocumentController extends Controller
         return redirect()->route('documents.create', $kind)->withInput($request->validated());
     }
 
-    public function download(Request $request, string $kind, int $record, DocumentPdf $pdf): Response
+    public function download(Request $request, string $kind, int $record, DocumentPdf $pdf, DocumentOperations $operations): Response
     {
         $document = $this->owned($request, $kind, $record)->load($kind === 'invoices' ? ['items', 'payments', 'creditNotes'] : ['items']);
         $number = $kind === 'invoices' ? $document->invoice_number : $document->quotation_number;
         $filename = ucfirst(rtrim($kind, 's')).'-'.preg_replace('/[^A-Za-z0-9_-]/', '-', $number).'.pdf';
 
-        return response($pdf->render($document, $kind), 200, [
+        $bytes = $operations->capture($request->user()->id, 'pdf', $kind === 'invoices' ? 'invoice' : 'quotation', $document->id, fn () => $pdf->render($document, $kind));
+
+        return response($bytes, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
             'Cache-Control' => 'private, no-store',

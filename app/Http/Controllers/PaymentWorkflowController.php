@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\DocumentOperations;
 use App\DocumentPdf;
 use App\DocumentTotals;
 use App\Mail\BusinessDocumentMail;
+use App\Models\ActivityLog;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\InvoiceRefund;
@@ -30,15 +32,15 @@ class PaymentWorkflowController extends Controller
         return view('receipts.index', compact('payments'));
     }
 
-    public function show(Request $request, int $record, DocumentPdf $pdf): View
+    public function show(Request $request, int $record, DocumentPdf $pdf, DocumentOperations $operations): View
     {
         $payment = $this->ownedReceipt($request, $record);
-        $pdfData = base64_encode($pdf->renderReceipt($payment));
+        $pdfData = base64_encode($operations->capture($request->user()->id, 'pdf', 'receipt', $payment->id, fn () => $pdf->renderReceipt($payment)));
 
         return view('receipts.show', compact('payment', 'pdfData'));
     }
 
-    public function email(Request $request, int $record, DocumentPdf $pdf): RedirectResponse
+    public function email(Request $request, int $record, DocumentPdf $pdf, DocumentOperations $operations): RedirectResponse
     {
         $payment = $this->ownedReceipt($request, $record);
         $invoice = $payment->invoice;
@@ -46,15 +48,22 @@ class PaymentWorkflowController extends Controller
             throw ValidationException::withMessages(['email' => 'This receipt does not have a valid customer email address.']);
         }
 
+        $bytes = $operations->capture($request->user()->id, 'pdf', 'receipt', $payment->id, fn () => $pdf->renderReceipt($payment));
         try {
-            Mail::to($invoice->customer_email)->send(new BusinessDocumentMail(
+            $operations->capture($request->user()->id, 'email', 'receipt', $payment->id, fn () => Mail::to($invoice->customer_email)->send(new BusinessDocumentMail(
                 'Receipt', 'RCT-'.$payment->id, $invoice->business_name, $invoice->customer_name, $invoice->currency,
-                (string) $payment->amount, $pdf->renderReceipt($payment), 'Receipt-'.$payment->id.'.pdf',
-            ));
+                (string) $payment->amount, $bytes, 'Receipt-'.$payment->id.'.pdf',
+            )));
         } catch (TransportExceptionInterface $exception) {
             report($exception);
             throw ValidationException::withMessages(['email' => 'The email could not be sent. Please try again later.']);
         }
+
+        rescue(fn () => ActivityLog::create([
+            'user_id' => $request->user()->id, 'action' => 'receipt_emailed',
+            'record_type' => 'InvoicePayment', 'record_id' => $payment->id,
+            'description' => 'Receipt RCT-'.$payment->id.' emailed', 'changes' => [],
+        ]));
 
         return back()->with('message', 'Receipt emailed to '.$invoice->customer_email.' with the PDF attached.');
     }
@@ -120,12 +129,14 @@ class PaymentWorkflowController extends Controller
         return back()->with('message', 'Cash refund recorded.');
     }
 
-    public function receipt(Request $request, int $record, string $payment, DocumentPdf $pdf): Response
+    public function receipt(Request $request, int $record, string $payment, DocumentPdf $pdf, DocumentOperations $operations): Response
     {
         $invoice = Invoice::where('user_id', $request->user()->id)->findOrFail($record);
         $entry = $invoice->payments()->findOrFail($payment);
 
-        return response($pdf->renderReceipt($entry), 200, [
+        $bytes = $operations->capture($request->user()->id, 'pdf', 'receipt', $entry->id, fn () => $pdf->renderReceipt($entry));
+
+        return response($bytes, 200, [
             'Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store',
             'Content-Disposition' => 'attachment; filename="Receipt-'.$entry->id.'.pdf"',
         ]);

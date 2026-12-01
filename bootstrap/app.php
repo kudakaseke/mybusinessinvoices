@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnforceRequestSecurity;
+use App\Http\Middleware\RequireActiveBusinessAccount;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -16,7 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->prepend(EnforceRequestSecurity::class);
-        $middleware->web(append: [AuthenticateSession::class, 'throttle:application']);
+        $middleware->web(append: [RequireActiveBusinessAccount::class, AuthenticateSession::class, 'throttle:application']);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->render(function (Exception $exception, Request $request): ?Response {

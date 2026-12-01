@@ -6,6 +6,7 @@ use App\EmailVerificationCodes;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Cache;
@@ -35,6 +36,36 @@ class User extends Authenticatable implements MustVerifyEmail
     public function showsFeature(string $feature): bool
     {
         return $feature === 'quotations' ? $this->quotations_enabled : (bool) ($this->feature_preferences[$feature] ?? true);
+    }
+
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
+    public function quotations(): HasMany
+    {
+        return $this->hasMany(Quotation::class);
+    }
+
+    public function activityLogs(): HasMany
+    {
+        return $this->hasMany(ActivityLog::class);
+    }
+
+    public function planName(): string
+    {
+        return $this->lifetime_access_granted_at === null ? 'Free' : 'Lifetime';
+    }
+
+    public function accountStatus(): string
+    {
+        return match (true) {
+            $this->suspended_at !== null => 'Suspended',
+            $this->email_verified_at === null => 'Email pending',
+            $this->business_profile_completed_at === null => 'Setup pending',
+            default => 'Active',
+        };
     }
 
     protected static function booted(): void
@@ -102,6 +133,8 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return [
             'email_verified_at' => 'datetime',
+            'suspended_at' => 'datetime',
+            'lifetime_access_granted_at' => 'datetime',
             'payment_reminders_enabled' => 'boolean',
             'quotations_enabled' => 'boolean',
             'feature_preferences' => 'array',

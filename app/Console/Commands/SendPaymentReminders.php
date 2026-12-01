@@ -17,7 +17,7 @@ class SendPaymentReminders extends Command
     {
         $sent = 0;
         $failed = 0;
-        Invoice::whereHas('user', fn ($query) => $query->where('payment_reminders_enabled', true)->whereNotNull('email_verified_at'))
+        Invoice::whereHas('user', fn ($query) => $query->where('payment_reminders_enabled', true)->whereNotNull('email_verified_at')->whereNull('suspended_at'))
             ->whereDate('due_date', '<', today('Africa/Johannesburg'))
             ->where(fn ($query) => $query->whereNull('last_reminded_at')->orWhere('last_reminded_at', '<=', now()->subDays(7)))
             ->with(['items', 'payments', 'creditNotes', 'refunds'])->chunkById(100, function ($invoices) use ($delivery, &$sent, &$failed): void {

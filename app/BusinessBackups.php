@@ -2,6 +2,8 @@
 
 namespace App;
 
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -120,14 +122,29 @@ class BusinessBackups
 
     public function prune(): void
     {
-        $root = config('business-backups.path');
-        if (! is_dir($root)) {
-            return;
-        }
-        $directories = collect(File::directories($root))->filter(fn (string $path): bool => preg_match('/^\\d{8}-\\d{6}-[a-f0-9]{8}$/D', basename($path)) && is_file($path.'/manifest.json'))->sortDesc()->values();
-        foreach ($directories->slice(max(2, (int) config('business-backups.keep', 14))) as $directory) {
+        foreach ($this->completedSnapshots()->slice(max(2, (int) config('business-backups.keep', 14))) as $directory) {
             File::deleteDirectory($this->path(basename($directory)));
         }
+    }
+
+    public function latestCompletedAt(): ?CarbonImmutable
+    {
+        $latestSnapshot = $this->completedSnapshots()->first();
+
+        return $latestSnapshot === null ? null : CarbonImmutable::createFromFormat(
+            '!Ymd-His', Str::beforeLast(basename($latestSnapshot), '-'), config('app.timezone'),
+        );
+    }
+
+    /** @return Collection<int, string> */
+    private function completedSnapshots(): Collection
+    {
+        $root = config('business-backups.path');
+
+        return collect(is_dir($root) ? File::directories($root) : [])
+            ->filter(fn (string $path): bool => preg_match('/^\\d{8}-\\d{6}-[a-f0-9]{8}$/D', basename($path)) && is_file($path.'/manifest.json'))
+            ->sortDesc()
+            ->values();
     }
 
     private function path(string $name): string

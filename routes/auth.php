@@ -1,6 +1,13 @@
 <?php
 
+use App\Http\Controllers\Auth\SuperAdminSessionController;
 use App\Http\Controllers\Auth\VerifyEmailController;
+use App\Http\Controllers\SuperAdminAuditController;
+use App\Http\Controllers\SuperAdminBillingController;
+use App\Http\Controllers\SuperAdminBusinessController;
+use App\Http\Controllers\SuperAdminDashboardController;
+use App\Http\Controllers\SuperAdminHealthController;
+use App\Http\Middleware\RequireSuperAdmin;
 use App\Livewire\Actions\Logout;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
@@ -34,3 +41,26 @@ Route::middleware('auth')->group(function () {
 
 Route::post('logout', Logout::class)
     ->name('logout');
+
+Route::prefix('laravel/access-admin')->name('super-admin.')->controller(SuperAdminSessionController::class)->group(function () {
+    Route::get('/', 'show')->middleware('cache.headers:private;no_store')->name('login');
+    Route::post('/', 'authenticate')->middleware('throttle:super-admin-login')->name('authenticate');
+    Route::get('confirm', 'showConfirmation')->middleware('cache.headers:private;no_store')->name('confirmation');
+    Route::post('confirm', 'confirm')->middleware('throttle:6,1')->name('confirm');
+});
+
+Route::prefix('super-admin')->name('super-admin.')->middleware([RequireSuperAdmin::class, 'cache.headers:private;no_store'])->group(function () {
+    Route::get('/', SuperAdminDashboardController::class)->name('panel');
+    Route::get('activity/{measure}', [SuperAdminDashboardController::class, 'activity'])
+        ->whereIn('measure', ['invoices', 'quotations', 'receipts', 'payments'])->name('activity');
+    Route::get('businesses', [SuperAdminBusinessController::class, 'index'])->name('businesses.index');
+    Route::get('businesses/{business}', [SuperAdminBusinessController::class, 'show'])->whereNumber('business')->name('businesses.show');
+    Route::patch('businesses/{business}', [SuperAdminBusinessController::class, 'update'])->whereNumber('business')->name('businesses.update');
+    Route::post('businesses/{business}/lifetime', [SuperAdminBusinessController::class, 'grantLifetime'])->whereNumber('business')->name('businesses.lifetime');
+    Route::get('billing', SuperAdminBillingController::class)->name('billing.index');
+    Route::get('system-health', [SuperAdminHealthController::class, 'index'])->name('health.index');
+    Route::post('system-health/{failure}/retry', [SuperAdminHealthController::class, 'retry'])->whereNumber('failure')->name('health.retry');
+    Route::post('system-health/{failure}/resolve', [SuperAdminHealthController::class, 'resolve'])->whereNumber('failure')->name('health.resolve');
+    Route::get('audit-logs', SuperAdminAuditController::class)->name('audit.index');
+    Route::post('logout', [SuperAdminSessionController::class, 'destroy'])->name('logout');
+});
