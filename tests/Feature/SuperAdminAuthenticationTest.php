@@ -5,6 +5,7 @@ use App\Models\User;
 use App\Notifications\ConfirmSuperAdminLogin;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -14,6 +15,22 @@ function superAdminSessionCookie(TestResponse $response): string
 {
     return $response->getCookie(config('session.cookie'))->getValue();
 }
+
+test('the admin confirmation uses the configured inbox and keeps the existing sign-in email', function (?string $inbox, string $recipient) {
+    config(['auth.super_admin_confirmation_email' => $inbox, 'mail.default' => 'array']);
+    SuperAdmin::factory()->create(['password' => 'A long test password']);
+
+    $this->post(route('super-admin.authenticate'), ['email' => SuperAdmin::EMAIL, 'password' => 'A long test password'])
+        ->assertRedirect(route('super-admin.confirmation'));
+
+    $message = Mail::getSymfonyTransport()->messages()->sole();
+    expect($message->getEnvelope()->getRecipients())->toHaveCount(1);
+    expect($message->getEnvelope()->getRecipients()[0]->getAddress())->toBe($recipient);
+    $this->assertGuest('super-admin');
+})->with([
+    'configured inbox' => ['admin-inbox@example.com', 'admin-inbox@example.com'],
+    'default inbox' => [null, SuperAdmin::EMAIL],
+]);
 
 test('the super admin sign-in page is public and the panel denies guests and business accounts', function () {
     $this->get('/laravel/access-admin/')

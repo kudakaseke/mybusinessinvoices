@@ -1,5 +1,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+@if(request()->routeIs('home'))
+    <meta name="google-site-verification" content="151zupaWrFIGleUK6Khb065IX5jQzP7t2rLdafYhe6I" />
+@endif
 <title>{{ $title ?? 'My Invoice Tracker' }}</title>
 <link rel="icon" type="image/png" href="{{ asset('myit-app-icon.png') }}" />
 <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('myit-app-icon.png') }}" />

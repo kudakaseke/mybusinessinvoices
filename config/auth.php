@@ -21,6 +21,8 @@ return [
         'passwords' => env('AUTH_PASSWORD_BROKER', 'users'),
     ],
 
+    'super_admin_confirmation_email' => env('SUPER_ADMIN_CONFIRMATION_EMAIL'),
+
     /*
     |--------------------------------------------------------------------------
     | Authentication Guards
