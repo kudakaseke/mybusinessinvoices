@@ -5,9 +5,9 @@ use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\User;
 
-test('dashboard shows both currency overviews when there is no activity', function () {
+test('dashboard shows the default currencies and exchange pair when there is no activity', function () {
     $this->actingAs(User::factory()->create())->get('/dashboard')->assertOk()
-        ->assertSee('USD OVERVIEW')->assertSee('ZWG OVERVIEW')
+        ->assertSeeInOrder(['USD OVERVIEW', 'ZWG OVERVIEW'])->assertDontSee('ZWL OVERVIEW')
         ->assertViewHas('dashboardTotals', fn ($totals): bool => $totals->count() === 2 && $totals->every(fn ($total): bool => (float) $total->billed === 0.0));
 });
 

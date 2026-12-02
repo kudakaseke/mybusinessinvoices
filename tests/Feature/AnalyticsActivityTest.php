@@ -67,7 +67,7 @@ test('analytics handles zero activity and validates currencies', function () {
     $this->travelTo(now()->setDate(2026, 10, 30));
     $this->actingAs(User::factory()->create())->get('/analytics?currency=ZWG')->assertOk()
         ->assertSee('No invoice, payment or expense activity')->assertViewHas('activity', fn (array $activity): bool => $activity['invoiced'] === 0 && $activity['received'] === 0 && $activity['expenses'] === 0 && count($activity['weeks']) === 12);
-    $this->get('/analytics?currency=EUR')->assertSessionHasErrors('currency');
+    $this->get('/analytics?currency=ZZZ')->assertSessionHasErrors('currency');
 });
 
 test('expense-only activity is included from the first day of the chart range', function () {

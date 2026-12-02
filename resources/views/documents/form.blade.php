@@ -1,6 +1,11 @@
 <x-layouts.app :title="$kind === 'invoices' ? 'Invoice' : 'Quotation'">
 @php
 $number = $kind === 'invoices' ? 'invoice_number' : 'quotation_number';
+$user = auth()->user();
+$currencyPair = [$user->baseCurrency() => 'Base', $user->targetCurrency() => 'Target'];
+$currencyOptions = \App\Currencies::options($user->currencyChoices());
+$selectedCurrency = old('currency', $document->currency);
+$retiredCurrency = $selectedCurrency === \App\Currencies::LEGACY_ZWL;
 $initial = [
     'draftKey' => $draftKey,
     'draftUrl' => route('drafts.save', $kind),
@@ -11,7 +16,7 @@ $initial = [
     'customer_email' => old('customer_email',$document->customer_email ?? ''),
     'customer_address' => old('customer_address',$document->customer_address ?? ''),
     'customer_phone' => old('customer_phone',$document->customer_phone ?? ''),
-    'currency' => old('currency',$document->currency),
+    'currency' => $retiredCurrency ? '' : $selectedCurrency,
     'business_name' => old('business_name',$document->business_name ?? ''),
     'due_date' => old('due_date',$document->due_date?->format('Y-m-d') ?? ''),
     'vat_rate' => old('vat_rate',$document->vat_rate),
@@ -32,7 +37,27 @@ $initial = [
         @if($document->exists) @method('PUT') @endif
         <div x-show="!reviewing" class="mb-5 flex flex-wrap items-end gap-4 print:hidden">
             @if(auth()->user()->showsFeature('saved_drafts'))<div class="flex items-center gap-3"><flux:button type="button" x-on:click="saveDraft()" x-bind:disabled="saving || submitting">Save draft</flux:button><span role="status" class="text-xs text-zinc-500" x-text="draftStatus">Unsaved draft</span><a class="text-xs underline" href="{{ route('drafts.index') }}" wire:navigate>Saved drafts</a></div>@endif
-            <div><label for="document-currency" class="mb-1 block text-xs">Currency</label><select id="document-currency" name="currency" x-model="currency" x-on:change="items.forEach(item => item.product_id = '')" class="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-black"><option value="USD">USD</option><option value="ZWG">ZWG</option></select></div>
+            <div>
+                <label for="document-currency" class="mb-1 block text-xs">Currency</label>
+                <select id="document-currency" name="currency" x-model="currency" x-on:change="items.forEach(item => item.product_id = '')" class="w-full max-w-64 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-black" required>
+                    @if($retiredCurrency)
+                        <option value="" selected disabled>Choose a replacement currency</option>
+                    @endif
+                    <optgroup label="Business currency pair">
+                        @foreach($currencyPair as $code => $role)
+                            <option value="{{ $code }}" @selected($initial['currency'] === $code)>{{ $role }} · {{ $code }} — {{ $currencyOptions[$code] }}</option>
+                        @endforeach
+                    </optgroup>
+                    <optgroup label="Other currencies">
+                        @foreach(array_diff_key($currencyOptions, $currencyPair) as $code => $name)
+                            <option value="{{ $code }}" @selected($initial['currency'] === $code)>{{ $code }} — {{ $name }}</option>
+                        @endforeach
+                    </optgroup>
+                </select>
+                @if($retiredCurrency)
+                    <p class="mt-1 text-xs text-zinc-500">Choose a currency to replace ZWL and check the line amounts.</p>
+                @endif
+            </div>
             @if($kind==='invoices')
                 <input type="hidden" name="status" value="outstanding" />
             @endif

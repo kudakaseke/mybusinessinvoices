@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Currencies;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -33,7 +34,7 @@ class SaveDocumentRequest extends FormRequest
             $number => ['required', 'string', 'max:255', Rule::unique($table, $number)->where('user_id', $this->user()->id)->ignore($this->route('record'))],
             'issue_date' => ['required', 'date_format:Y-m-d'],
             'due_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:issue_date'],
-            'currency' => ['required', Rule::in(['USD', 'ZWG'])],
+            'currency' => ['required', 'string', Rule::in(Currencies::codes())],
             'vat_rate' => ['required', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
             'discount_rate' => ['required', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
@@ -42,7 +43,7 @@ class SaveDocumentRequest extends FormRequest
             'items.*.description' => ['required', 'string', 'max:255'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01', 'max:1000000', 'decimal:0,2'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0', 'max:1000000000', 'decimal:0,2'],
-            'payment_account_currency' => ['nullable', Rule::in(['USD', 'ZWG'])],
+            'payment_account_currency' => ['nullable', 'string', Rule::in(Currencies::codes())],
             'prepared_by' => ['required', 'string', 'max:255'],
         ];
         foreach (['business_name', 'business_email', 'customer_name', 'customer_email'] as $field) {

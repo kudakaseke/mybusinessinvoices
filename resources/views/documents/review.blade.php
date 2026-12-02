@@ -4,7 +4,12 @@
 <body class="h-screen overflow-hidden bg-[#edf1eb] text-[#13291f]">
 <main class="flex h-screen flex-col">
     <header class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-zinc-200 bg-white px-5 py-3">
-        <h1 class="text-lg font-semibold">Review {{ $kind==='invoices'?'invoice':'quotation' }}</h1>
+        <div>
+            <h1 class="text-lg font-semibold">Review {{ $kind==='invoices'?'invoice':'quotation' }}</h1>
+            @if ($currencyEquivalent !== null)
+                <p class="mt-1 text-sm text-zinc-600">Estimated equivalent {{ $currencyEquivalent['currency'] }} {{ number_format($currencyEquivalent['amount'], 2) }} at your saved exchange rate.</p>
+            @endif
+        </div>
         <div class="flex items-center gap-3">
             <form method="POST" action="{{ route('documents.store',$kind) }}" class="flex items-center gap-3">
                 @csrf

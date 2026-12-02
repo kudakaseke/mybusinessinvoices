@@ -174,7 +174,7 @@ test('client reports download a PDF with only the selected account and currency'
 test('report downloads require authentication and handle empty or invalid selections', function () {
     $this->get('/statements/download')->assertRedirect(route('login'));
     $this->actingAs(User::factory()->create())->get('/statements/download')->assertOk()->assertDownload();
-    $this->get('/statements/download?currency=EUR')->assertSessionHasErrors('currency');
+    $this->get('/statements/download?currency=ZZZ')->assertSessionHasErrors('currency');
 });
 
 test('long client reports include all payments across multiple PDF pages', function () {

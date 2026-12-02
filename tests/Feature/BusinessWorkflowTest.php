@@ -36,11 +36,12 @@ test('drafts save incomplete documents restore all lines and disappear only afte
         ->assertOk()->assertJsonPath('key', $key);
     $this->assertDatabaseCount('invoices', 0);
     $this->assertDatabaseCount('clients', 0);
-    $payload = workflowPayload();
+    $payload = array_replace(workflowPayload(), ['currency' => 'GBP']);
     $payload['items'][] = ['description' => 'Second draft line', 'quantity' => '2', 'unit_price' => '5'];
     $this->postJson('/invoices/draft', ['key' => $key, 'payload' => $payload])->assertOk();
     $this->assertDatabaseCount('document_drafts', 1);
-    $this->get('/invoices/create?draft='.$key)->assertOk()->assertSee('Second draft line')->assertSee('Test Owner');
+    $this->get('/invoices/create?draft='.$key)->assertOk()->assertSee('Second draft line')->assertSee('Test Owner')
+        ->assertSee('<option value="GBP" selected>', false);
     $this->get('/drafts')->assertOk()->assertSee('Test Customer');
     $this->post('/invoices/review', $payload + ['draft_key' => $key])->assertOk();
     $this->assertDatabaseCount('document_drafts', 1);

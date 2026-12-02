@@ -70,7 +70,7 @@ test('Excel exports preserve client text as text and include credit notes and ne
 
 test('Excel exports require authentication validate filters and support empty accounts', function () {
     $this->get('/statements/excel')->assertRedirect(route('login'));
-    $this->actingAs(User::factory()->create())->get('/statements/excel?currency=EUR')->assertSessionHasErrors('currency');
+    $this->actingAs(User::factory()->create())->get('/statements/excel?currency=ZZZ')->assertSessionHasErrors('currency');
     $this->get('/statements/excel?from=2026-10-30&to=2026-10-01')->assertSessionHasErrors('to');
     $response = $this->get('/statements/excel?currency=ZWG')->assertOk()->assertDownload('Client-statement-ZWG.xlsx');
 

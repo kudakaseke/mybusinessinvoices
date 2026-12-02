@@ -23,7 +23,7 @@ test('payment account currency follows the document currency in review and saved
     $this->post('/'.$kind, $data)->assertSessionHasNoErrors()->assertRedirect();
 
     $this->assertDatabaseHas($kind, ['user_id' => $user->id, 'currency' => $currency, 'payment_account_currency' => $currency]);
-})->with([['invoices', 'USD', 'ZWG'], ['invoices', 'ZWG', 'USD'], ['quotations', 'USD', 'ZWG'], ['quotations', 'ZWG', 'USD']]);
+})->with([['invoices', 'USD', 'ZWG'], ['invoices', 'ZWG', 'USD'], ['quotations', 'USD', 'ZWG'], ['quotations', 'ZWG', 'USD'], ['invoices', 'EUR', 'USD'], ['quotations', 'ZAR', 'USD']]);
 
 test('saved documents show success and sharing choices with separate preparer details', function (string $kind) {
     $user = User::factory()->create();
@@ -39,6 +39,27 @@ test('saved documents show success and sharing choices with separate preparer de
         ->assertSee('https://wa.me/', false)
         ->assertSee('Alex Smith');
 })->with(['invoices', 'quotations']);
+
+test('document review shows the configured exchange equivalent and saves the original amount', function (string $kind, string $currency, ?string $equivalent) {
+    $user = User::factory()->create(['base_currency' => 'EUR', 'target_currency' => 'GBP', 'exchange_rate' => '0.80']);
+    $data = array_replace(documentPayload($kind), [
+        'currency' => $currency, 'vat_rate' => '0', 'discount_rate' => '0',
+        'items' => [['description' => 'Design', 'quantity' => '1', 'unit_price' => '100']],
+    ]);
+
+    $review = $this->actingAs($user)->post('/'.$kind.'/review', $data)->assertOk();
+    if ($equivalent === null) {
+        $review->assertDontSee('Estimated equivalent');
+    } else {
+        $review->assertSee('Estimated equivalent '.$equivalent);
+    }
+    $this->post('/'.$kind, $data)->assertSessionHasNoErrors()->assertRedirect();
+    $this->assertDatabaseHas($kind, ['user_id' => $user->id, 'currency' => $currency, 'total' => '100.00']);
+})->with([
+    ['invoices', 'EUR', 'GBP 80.00'],
+    ['quotations', 'GBP', 'EUR 125.00'],
+    ['invoices', 'CAD', null],
+]);
 
 test('back to edit restores every reviewed line and document detail', function (string $kind) {
     $user = User::factory()->create();
@@ -285,7 +306,7 @@ test('documents reject invalid amounts and dates without saving', function (stri
     $this->actingAs($user)->post('/invoices', $data)->assertSessionHasErrors($field);
 
     $this->assertDatabaseCount('invoices', 0);
-})->with([['items.0.quantity', 0], ['items.0.unit_price', -1], ['vat_rate', 101], ['discount_rate', 101], ['due_date', '2026-09-30'], ['currency', 'EUR'], ['items.0.quantity', '1.001'], ['customer_email', 'invalid'], ['issue_date', '10/01/2026'], ['due_date', '10/31/2026']]);
+})->with([['items.0.quantity', 0], ['items.0.unit_price', -1], ['vat_rate', 101], ['discount_rate', 101], ['due_date', '2026-09-30'], ['currency', 'ZZZ'], ['currency', 'ZWL'], ['items.0.quantity', '1.001'], ['customer_email', 'invalid'], ['issue_date', '10/01/2026'], ['due_date', '10/31/2026']]);
 
 test('document limits fail with validation rather than overflowing', function () {
     $user = User::factory()->create();

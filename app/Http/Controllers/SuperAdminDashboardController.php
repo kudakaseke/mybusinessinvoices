@@ -78,7 +78,10 @@ class SuperAdminDashboardController extends Controller
             ->selectRaw('currency, COUNT(*) AS invoice_count, SUM(total) AS amount')
             ->groupBy('currency')->orderBy('currency')->get();
         $invoiceCount = $invoicedVolume->sum('invoice_count');
-        $quotationCount = Quotation::whereBetween('created_at', $range)->count();
+        $quotedVolume = Quotation::whereBetween('created_at', $range)->toBase()
+            ->selectRaw('currency, COUNT(*) AS quotation_count, SUM(total) AS amount')
+            ->groupBy('currency')->orderBy('currency')->get();
+        $quotationCount = $quotedVolume->sum('quotation_count');
         $receiptCount = InvoicePayment::whereBetween('created_at', $range)->count();
         $receiptSentCount = ActivityLog::where('action', 'receipt_emailed')->whereBetween('created_at', $range)->count();
         $paymentTotals = InvoicePayment::where('paid_on', '>=', $from->toDateString())->where('paid_on', '<', $to->addDay()->toDateString())
@@ -109,7 +112,7 @@ class SuperAdminDashboardController extends Controller
 
         return view('auth.super-admin-panel', compact(
             'period', 'periodQuery', 'from', 'to', 'timezone', 'businessFilters', 'businessCounts', 'businessFilter',
-            'businesses', 'search', 'invoiceCount', 'quotationCount', 'receiptCount', 'invoicedVolume',
+            'businesses', 'search', 'invoiceCount', 'quotationCount', 'receiptCount', 'invoicedVolume', 'quotedVolume',
             'receiptSentCount', 'paymentTotals', 'openFailureCount', 'dateQuery', 'waitingJobs', 'failedJobCount', 'recentFailures', 'latestBackup',
         ));
     }

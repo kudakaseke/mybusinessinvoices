@@ -14,7 +14,14 @@
                 <option value="" @selected(!$client)>All clients</option>
                 @foreach($clients as $option)<option value="{{ $option->customer_email }}" @selected($client === $option->customer_email)>{{ $option->customer_name }} ({{ $option->customer_email }})</option>@endforeach
             </flux:select>
-            <flux:select name="currency" label="Currency" x-on:change="$el.form.requestSubmit()">@foreach(['USD', 'ZWG'] as $option)<option value="{{ $option }}" @selected($currency === $option)>{{ $option === 'ZWG' ? 'ZiG (ZWG)' : $option }}</option>@endforeach</flux:select>
+            <flux:select name="currency" label="Currency" x-on:change="$el.form.requestSubmit()">
+                @if($currency === \App\Currencies::LEGACY_ZWL)
+                    <option value="ZWL" selected>ZWL — recorded currency</option>
+                @endif
+                @foreach(\App\Currencies::options(auth()->user()->currencyChoices()) as $code => $name)
+                    <option value="{{ $code }}" @selected($currency === $code)>{{ $code }} — {{ $name }}</option>
+                @endforeach
+            </flux:select>
             <flux:input name="from" type="date" label="From date" :value="$from" />
             <flux:input name="to" type="date" label="To date" :value="$to" />
             <flux:button type="submit" variant="primary">View statement</flux:button>

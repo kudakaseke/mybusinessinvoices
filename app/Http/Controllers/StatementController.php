@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Currencies;
 use App\DocumentPdf;
 use App\DocumentTotals;
 use App\Models\Expense;
@@ -10,6 +11,7 @@ use App\StatementExcel;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class StatementController extends Controller
@@ -46,7 +48,7 @@ class StatementController extends Controller
     private function statementData(Request $request): array
     {
         $data = $request->validate([
-            'client' => ['nullable', 'string', 'max:255'], 'currency' => ['nullable', 'in:USD,ZWG'],
+            'client' => ['nullable', 'string', 'max:255'], 'currency' => ['nullable', 'string', Rule::in([...Currencies::codes(), Currencies::LEGACY_ZWL])],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
         ]);
@@ -55,7 +57,7 @@ class StatementController extends Controller
         $clients = Invoice::where('user_id', $request->user()->id)->selectRaw('LOWER(customer_email) AS customer_email')
             ->selectRaw('MAX(customer_name) AS customer_name')->groupByRaw('LOWER(customer_email)')->orderBy('customer_name')->get();
         $client = isset($data['client']) ? strtolower($data['client']) : null;
-        $currency = $data['currency'] ?? 'USD';
+        $currency = $data['currency'] ?? $request->user()->baseCurrency();
         $invoices = Invoice::where('user_id', $request->user()->id)
             ->when($client, fn ($query) => $query->whereRaw('LOWER(customer_email) = ?', [$client]))
             ->where('currency', $currency)->with(['payments', 'paymentHistory', 'creditNotes', 'refunds'])->orderBy('issue_date')->orderBy('id')->get();

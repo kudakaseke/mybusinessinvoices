@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Currencies;
 use App\EmailVerificationCodes;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -22,6 +23,45 @@ class User extends Authenticatable implements MustVerifyEmail
     use HasFactory, Notifiable;
 
     protected $attributes = ['quotations_enabled' => true];
+
+    /** @return list<string> */
+    public function preferredCurrencies(): array
+    {
+        $currencies = array_values(array_diff($this->default_currencies ?? [], [Currencies::LEGACY_ZWL]));
+
+        return $currencies ?: Currencies::DEFAULTS;
+    }
+
+    public function baseCurrency(): string
+    {
+        if ($this->base_currency === Currencies::LEGACY_ZWL) {
+            return $this->target_currency === 'USD' ? 'ZWG' : 'USD';
+        }
+
+        return $this->base_currency ?? 'USD';
+    }
+
+    public function targetCurrency(): string
+    {
+        if ($this->target_currency === Currencies::LEGACY_ZWL) {
+            return $this->baseCurrency() === 'ZWG' ? 'USD' : 'ZWG';
+        }
+
+        return $this->target_currency ?? 'ZWG';
+    }
+
+    public function exchangeRateForCurrencyPair(): ?string
+    {
+        return in_array(Currencies::LEGACY_ZWL, [$this->base_currency, $this->target_currency], true)
+            ? null
+            : $this->exchange_rate;
+    }
+
+    /** @return list<string> */
+    public function currencyChoices(): array
+    {
+        return array_values(array_unique([$this->baseCurrency(), $this->targetCurrency(), ...$this->preferredCurrencies()]));
+    }
 
     /** @return array<string, array<string, string>> */
     public static function featureGroups(): array

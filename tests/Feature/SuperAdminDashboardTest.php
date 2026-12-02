@@ -57,6 +57,21 @@ test('subscriptions counts Free and Lifetime businesses including suspended acco
         ->assertViewHas('freeCount', 3)->assertViewHas('lifetimeCount', 2);
 });
 
+test('admin sees a business currency pair and separates invoice and quotation amounts by their actual currency', function () {
+    $business = User::factory()->create(['base_currency' => 'EUR', 'target_currency' => 'GBP', 'default_currencies' => ['CAD']]);
+    Invoice::factory()->for($business)->create(['currency' => 'EUR', 'total' => '501.15']);
+    Quotation::factory()->for($business)->create(['currency' => 'GBP', 'total' => '310.20']);
+    Quotation::factory()->for($business)->create(['currency' => 'CAD', 'total' => '120.45']);
+
+    $this->get(route('super-admin.businesses.show', $business))->assertOk()
+        ->assertSeeInOrder(['Base currency', 'EUR', 'Target currency', 'GBP', 'Default currencies', 'CAD'])
+        ->assertSee('EUR 501.15')->assertSee('GBP 310.20');
+
+    $this->get(route('super-admin.panel'))->assertOk()
+        ->assertSeeInOrder(['Business invoiced volume', '501.15', 'Business quoted volume', '120.45', '310.20'])
+        ->assertViewHas('quotedVolume', fn ($volume): bool => $volume->pluck('currency')->all() === ['CAD', 'GBP']);
+});
+
 test('the dashboard shows business activity and keeps invoiced totals separate by currency', function () {
     $this->travel(-8)->days();
     $previousBusiness = User::factory()->create(['business_name' => 'Previous Business']);

@@ -24,7 +24,12 @@
         <div><h2 id="activity-heading" class="text-xl font-semibold">Invoices, payments &amp; expenses</h2><p class="mt-1 text-sm text-zinc-500">Last 12 weeks · Weekly totals in {{ $activity['currency'] }}</p></div>
         <form method="GET" action="{{ route('analytics') }}" x-data class="flex items-end gap-2">
             <flux:select name="currency" label="Currency" x-on:change="$el.form.requestSubmit()">
-                @foreach(['USD' => 'USD', 'ZWG' => 'ZiG (ZWG)'] as $value => $label)<option value="{{ $value }}" @selected($activity['currency'] === $value)>{{ $label }}</option>@endforeach
+                @if($activity['currency'] === \App\Currencies::LEGACY_ZWL)
+                    <option value="ZWL" selected>ZWL — recorded currency</option>
+                @endif
+                @foreach(\App\Currencies::options(auth()->user()->currencyChoices()) as $code => $name)
+                    <option value="{{ $code }}" @selected($activity['currency'] === $code)>{{ $code }} — {{ $name }}</option>
+                @endforeach
             </flux:select>
             <noscript><button type="submit">Update</button></noscript>
         </form>

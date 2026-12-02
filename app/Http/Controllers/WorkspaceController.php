@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Currencies;
 use App\DocumentTotals;
 use App\Models\Client;
 use App\Models\CreditNote;
@@ -160,6 +161,7 @@ class WorkspaceController extends Controller
     public function overview(Request $request): View
     {
         $userId = $request->user()->id;
+        $quotationsEnabled = $request->user()->quotations_enabled;
         $title = ucfirst($request->route()->getName());
         $invoices = Invoice::where('user_id', $userId);
         $received = "CASE WHEN status = 'paid' AND NOT EXISTS (SELECT 1 FROM invoice_payments WHERE invoice_payments.invoice_id = invoices.id) THEN total ELSE COALESCE((SELECT SUM(amount) FROM invoice_payments WHERE invoice_payments.invoice_id = invoices.id AND invoice_payments.deleted_at IS NULL), 0) END - COALESCE((SELECT SUM(amount) FROM invoice_refunds WHERE invoice_refunds.invoice_id = invoices.id), 0)";
@@ -167,6 +169,9 @@ class WorkspaceController extends Controller
         $balance = "total - ($received) - ($credits)";
         $totals = (clone $invoices)->selectRaw("currency, SUM(total) AS billed, SUM($received) AS paid, SUM($credits) AS credited, SUM(CASE WHEN ($balance) > 0 THEN ($balance) ELSE 0 END) AS outstanding, SUM(CASE WHEN ($balance) < 0 THEN -($balance) ELSE 0 END) AS client_credit")->groupBy('currency')->get();
         $expenses = Expense::where('user_id', $userId)->selectRaw('currency, SUM(amount) AS amount')->groupBy('currency')->pluck('amount', 'currency');
+        $quotedTotals = $quotationsEnabled
+            ? Quotation::where('user_id', $userId)->selectRaw('currency, SUM(total) AS amount')->groupBy('currency')->pluck('amount', 'currency')
+            : collect();
         $monthly = (clone $invoices)->selectRaw('SUBSTR(issue_date, 1, 7) AS month, currency, SUM(total) AS amount')->groupBy('month', 'currency')->orderByDesc('month')->limit(24)->get();
         $categories = Expense::where('user_id', $userId)->selectRaw('category, currency, SUM(amount) AS amount')->groupBy('category', 'currency')->orderBy('category')->get();
         $recent = (clone $invoices)->latest('id')->limit(8)->get();
@@ -176,7 +181,7 @@ class WorkspaceController extends Controller
             'Clients' => Client::where('user_id', $userId)->count(),
             'Products' => Product::where('user_id', $userId)->count(),
         ];
-        if (! $request->user()->quotations_enabled) {
+        if (! $quotationsEnabled) {
             unset($counts['Quotations']);
         }
         foreach (['clients' => 'Clients', 'products' => 'Products'] as $feature => $label) {
@@ -186,18 +191,21 @@ class WorkspaceController extends Controller
         }
 
         $activity = $title === 'Analytics' ? $this->analyticsActivity($request) : null;
-        $dashboardTotals = collect(['USD', 'ZWG'])->map(fn (string $currency) => $totals->firstWhere('currency', $currency) ?? (object) [
-            'currency' => $currency, 'billed' => 0, 'paid' => 0, 'outstanding' => 0, 'credited' => 0, 'client_credit' => 0,
-        ]);
+        $totalsByCurrency = $totals->keyBy('currency');
+        $dashboardTotals = collect($request->user()->currencyChoices())
+            ->concat($totalsByCurrency->keys())->concat($quotedTotals->keys())->concat($expenses->keys())->unique()
+            ->map(fn (string $currency) => $totalsByCurrency->get($currency) ?? (object) [
+                'currency' => $currency, 'billed' => 0, 'paid' => 0, 'outstanding' => 0, 'credited' => 0, 'client_credit' => 0,
+            ]);
 
-        return view('dashboard', compact('title', 'totals', 'dashboardTotals', 'expenses', 'monthly', 'categories', 'recent', 'counts', 'activity'));
+        return view('dashboard', compact('title', 'totals', 'dashboardTotals', 'quotedTotals', 'quotationsEnabled', 'expenses', 'monthly', 'categories', 'recent', 'counts', 'activity'));
     }
 
     /** @return array{currency: string, weeks: array, invoiced: int, received: int, expenses: int, undatedPayments: bool} */
     private function analyticsActivity(Request $request): array
     {
-        $data = $request->validate(['currency' => ['nullable', 'in:USD,ZWG']]);
-        $currency = $data['currency'] ?? 'USD';
+        $data = $request->validate(['currency' => ['nullable', 'string', Rule::in([...Currencies::codes(), Currencies::LEGACY_ZWL])]]);
+        $currency = $data['currency'] ?? $request->user()->baseCurrency();
         $today = CarbonImmutable::today('Africa/Johannesburg');
         $start = $today->startOfWeek()->subWeeks(11);
         $weeks = [];
@@ -261,7 +269,7 @@ class WorkspaceController extends Controller
     public function form(Request $request, string $kind, ?int $record = null): View
     {
         $model = $this->model($kind);
-        $entry = $record === null ? new $model(['currency' => $request->user()->base_currency ?? 'USD', 'expense_date' => today()]) : $model::where('user_id', $request->user()->id)->findOrFail($record);
+        $entry = $record === null ? new $model(['currency' => $request->user()->baseCurrency(), 'expense_date' => today()]) : $model::where('user_id', $request->user()->id)->findOrFail($record);
 
         return view('records.form', compact('entry', 'kind'));
     }
@@ -270,6 +278,10 @@ class WorkspaceController extends Controller
     {
         $model = $this->model($kind);
         $entry = $record === null ? new $model : $model::where('user_id', $request->user()->id)->findOrFail($record);
+        $currencyCodes = Currencies::codes();
+        if ($entry->getAttribute('currency') === Currencies::LEGACY_ZWL) {
+            $currencyCodes[] = Currencies::LEGACY_ZWL;
+        }
         $rules = match ($kind) {
             'clients' => [
                 'name' => ['required', 'string', 'max:255'],
@@ -279,12 +291,12 @@ class WorkspaceController extends Controller
             'products' => [
                 'name' => ['required', 'string', 'max:255', Rule::unique('products')->where('user_id', $request->user()->id)->ignore($entry->id)],
                 'description' => ['nullable', 'string', 'max:10000'],
-                'currency' => ['required', Rule::in(['USD', 'ZWG'])], 'unit_price' => ['required', 'numeric', 'min:0', 'max:999999999999.99', 'decimal:0,2'],
+                'currency' => ['required', 'string', Rule::in($currencyCodes)], 'unit_price' => ['required', 'numeric', 'min:0', 'max:999999999999.99', 'decimal:0,2'],
             ],
             'expenses' => [
                 'merchant' => ['required', 'string', 'max:255'], 'description' => ['required', 'string', 'max:255'],
                 'category' => ['required', 'string', 'max:255'], 'expense_date' => ['required', 'date_format:Y-m-d'],
-                'currency' => ['required', Rule::in(['USD', 'ZWG'])], 'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999999.99', 'decimal:0,2'],
+                'currency' => ['required', 'string', Rule::in($currencyCodes)], 'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999999.99', 'decimal:0,2'],
                 'receipt' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
             ],
         };
@@ -360,16 +372,16 @@ class WorkspaceController extends Controller
             'remove_business_logo' => ['sometimes', 'boolean'],
             'business_address' => ['nullable', 'string', 'max:10000'],
             'business_email' => ['sometimes', 'required', 'email', 'max:255', Rule::in([$request->user()->business_email ?? $request->user()->email])],
-            'website' => ['nullable', 'url', 'max:255'], 'base_currency' => ['required', Rule::in(['USD', 'ZWG'])],
-            'target_currency' => ['required', Rule::in(['USD', 'ZWG']), 'different:base_currency'],
+            'website' => ['nullable', 'url', 'max:255'], 'base_currency' => ['required', 'string', Rule::in(Currencies::codes())],
+            'target_currency' => ['required', 'string', Rule::in(Currencies::codes()), 'different:base_currency'],
             'exchange_rate' => ['required', 'numeric', 'min:0.000001', 'max:99999999.999999', 'decimal:0,6'],
             'default_tax_rate' => ['required', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
-            'default_currencies' => ['required', 'array', 'min:1'],
+            'default_currencies' => ['required', 'array', 'list', 'min:1', 'max:'.count(Currencies::codes())],
             'payment_reminders_enabled' => ['sometimes', 'boolean'],
             'quotations_enabled' => ['sometimes', 'boolean'],
             'feature_preferences' => ['sometimes', 'array:'.implode(',', $featureKeys)],
             'feature_preferences.*' => ['boolean'],
-            'default_currencies.*' => ['required', Rule::in(['USD', 'ZWG']), 'distinct'],
+            'default_currencies.*' => ['required', 'string', Rule::in(Currencies::codes()), 'distinct'],
         ];
         $data = $request->validate($rules);
         if (isset($data['feature_preferences'])) {
@@ -382,7 +394,7 @@ class WorkspaceController extends Controller
         $data['business_profile_completed_at'] = $complete ? $request->user()->business_profile_completed_at : null;
         if ($data['base_currency'] === 'USD' && $data['target_currency'] === 'ZWG') {
             $data['usd_to_zwg_rate'] = round((float) $data['exchange_rate'], 4);
-        } else {
+        } elseif ($data['base_currency'] === 'ZWG' && $data['target_currency'] === 'USD') {
             $data['usd_to_zwg_rate'] = round(1 / (float) $data['exchange_rate'], 4);
         }
         $oldLogo = $request->user()->business_logo_path;

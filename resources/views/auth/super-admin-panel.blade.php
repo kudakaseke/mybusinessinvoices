@@ -90,15 +90,19 @@
         </section>
 
         <section id="billing" aria-labelledby="billing-title" class="flex scroll-mt-6 flex-col gap-4">
-            <h2 id="billing-title" class="text-xl font-semibold">Billing and invoice activity</h2>
+            <h2 id="billing-title" class="text-xl font-semibold">Billing and document activity</h2>
             <div class="grid gap-4 lg:grid-cols-2">
+                @foreach ([
+                    ['Business invoiced volume', $invoicedVolume, 'No invoices in this period.'],
+                    ['Business quoted volume', $quotedVolume, 'No quotations in this period.'],
+                ] as [$heading, $volumes, $emptyMessage])
                 <div class="rounded-2xl bg-[#123622] p-5 text-white sm:p-6">
-                    <h3 class="font-semibold">Business invoiced volume</h3>
-                    @if ($invoicedVolume->isEmpty())
-                        <p class="mt-4 text-sm text-emerald-50">No invoices in this period.</p>
+                    <h3 class="font-semibold">{{ $heading }}</h3>
+                    @if ($volumes->isEmpty())
+                        <p class="mt-4 text-sm text-emerald-50">{{ $emptyMessage }}</p>
                     @else
                         <dl class="mt-4 grid gap-3 sm:grid-cols-2">
-                            @foreach ($invoicedVolume as $volume)
+                            @foreach ($volumes as $volume)
                                 <div class="min-w-0 rounded-xl border border-white/20 p-4">
                                     <dt class="text-sm font-medium text-emerald-100">{{ $volume->currency }}</dt>
                                     <dd class="mt-2 break-words text-2xl font-semibold tabular-nums">{{ number_format($volume->amount, 2) }}</dd>
@@ -107,7 +111,8 @@
                         </dl>
                     @endif
                 </div>
-                <div class="rounded-2xl border bg-white p-5 sm:p-6 dark:bg-[#10291e]">
+                @endforeach
+                <div class="rounded-2xl border bg-white p-5 sm:p-6 lg:col-span-2 dark:bg-[#10291e]">
                     <h3 class="font-semibold">Platform revenue</h3>
                     <p class="mt-3 text-sm text-zinc-600 dark:text-zinc-400">Subscription billing setup pending.</p>
                     <x-text-link :href="route('super-admin.billing.index')" class="mt-3 inline-block text-sm">View subscription billing</x-text-link>

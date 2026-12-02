@@ -18,5 +18,14 @@
 </datalist>
 <flux:input name="expense_date" type="date" label="Expense date" description="Choose the date shown on your receipt." :value="old('expense_date',$entry->expense_date?->format('Y-m-d'))" required /><flux:input name="amount" type="number" min="0.01" step="0.01" label="Amount" placeholder="e.g. 25.00" :value="old('amount',$entry->amount)" required /><flux:input name="receipt" type="file" label="Receipt (PDF, JPG, PNG · max 10 MB)" accept=".pdf,.jpg,.jpeg,.png" />@if($entry->receipt_original_name)<p class="text-xs text-zinc-500">Recorded receipt: {{ $entry->receipt_original_name }}. Leave blank to retain it.</p>@endif
 @endif
-@if($kind!=='clients')<flux:select name="currency" label="Currency">@foreach(['USD','ZWG'] as $currency)<option value="{{ $currency }}" @selected(old('currency',$entry->currency)===$currency)>{{ $currency }}</option>@endforeach</flux:select>@endif
+@if($kind !== 'clients')
+    <flux:select name="currency" label="Currency">
+        @if($entry->currency === \App\Currencies::LEGACY_ZWL)
+            <option value="ZWL" @selected(old('currency', $entry->currency) === 'ZWL')>ZWL — recorded currency</option>
+        @endif
+        @foreach(\App\Currencies::options(auth()->user()->currencyChoices()) as $code => $name)
+            <option value="{{ $code }}" @selected(old('currency', $entry->currency) === $code)>{{ $code }} — {{ $name }}</option>
+        @endforeach
+    </flux:select>
+@endif
 <flux:button type="submit" variant="primary" x-bind:disabled="saving"><span x-show="!saving">Save {{ rtrim($kind,'s') }}</span><span x-show="saving" x-cloak>Saving…</span></flux:button></form></div></x-layouts.app>

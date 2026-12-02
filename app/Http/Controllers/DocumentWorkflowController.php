@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Currencies;
 use App\DocumentDelivery;
 use App\Models\DocumentDraft;
 use App\Models\Invoice;
@@ -47,7 +48,7 @@ class DocumentWorkflowController extends Controller
         }
         $rules['issue_date'] = ['nullable', 'date_format:Y-m-d'];
         $rules['due_date'] = ['nullable', 'date_format:Y-m-d'];
-        $rules['currency'] = ['nullable', 'in:USD,ZWG'];
+        $rules['currency'] = ['nullable', 'string', Rule::in(Currencies::codes())];
         $rules['vat_rate'] = ['nullable', 'numeric', 'min:0', 'max:100'];
         $rules['discount_rate'] = ['nullable', 'numeric', 'min:0', 'max:100'];
         $payload = Validator::make($data['payload'], $rules)->validate();

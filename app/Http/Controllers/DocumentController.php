@@ -73,7 +73,7 @@ class DocumentController extends Controller
             $number => $next, 'issue_date' => $today, 'due_date' => $today,
             'business_name' => $user->business_name ?? $user->name, 'business_email' => $user->business_email ?? $user->email,
             'business_address' => $user->business_address, 'business_phone' => $user->business_phone,
-            'prepared_by' => $user->name, 'currency' => $user->base_currency ?? 'USD',
+            'prepared_by' => $user->name, 'currency' => $user->baseCurrency(),
             'vat_rate' => $user->default_tax_rate ?? 0, 'discount_rate' => 0, 'status' => 'outstanding',
         ]);
 
@@ -128,7 +128,19 @@ class DocumentController extends Controller
         $document->setRelation('items', collect($totals['items'])->map(fn (array $item) => new $itemModel($item)));
         $pdfData = base64_encode($operations->capture($request->user()->id, 'pdf', $kind === 'invoices' ? 'invoice' : 'quotation', null, fn () => $pdf->render($document, $kind)));
 
-        return view('documents.review', compact('document', 'kind', 'data', 'pdfData'));
+        $baseCurrency = $request->user()->baseCurrency();
+        $targetCurrency = $request->user()->targetCurrency();
+        $exchangeRate = (float) $request->user()->exchangeRateForCurrencyPair();
+        $currencyEquivalent = null;
+        if ($exchangeRate > 0 && $baseCurrency !== $targetCurrency) {
+            $currencyEquivalent = match ($document->currency) {
+                $baseCurrency => ['currency' => $targetCurrency, 'amount' => (float) $document->total * $exchangeRate],
+                $targetCurrency => ['currency' => $baseCurrency, 'amount' => (float) $document->total / $exchangeRate],
+                default => null,
+            };
+        }
+
+        return view('documents.review', compact('document', 'kind', 'data', 'pdfData', 'currencyEquivalent'));
     }
 
     public function resume(SaveDocumentRequest $request, string $kind): RedirectResponse
