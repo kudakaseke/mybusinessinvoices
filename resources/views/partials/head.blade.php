@@ -4,8 +4,8 @@
     <meta name="google-site-verification" content="151zupaWrFIGleUK6Khb065IX5jQzP7t2rLdafYhe6I" />
 @endif
 <title>{{ $title ?? 'My Invoice Tracker' }}</title>
-<link rel="icon" type="image/png" href="{{ asset('myit-app-icon.png') }}" />
-<link rel="apple-touch-icon" sizes="180x180" href="{{ asset('myit-app-icon.png') }}" />
+<link rel="icon" type="image/png" sizes="180x180" href="{{ asset('myit-favicon.png') }}" />
+<link rel="apple-touch-icon" sizes="180x180" href="{{ asset('myit-favicon.png') }}" />
 @if(request()->routeIs('home', 'features', 'pricing'))
     @php
         $pageDescription = match (request()->route()->getName()) {

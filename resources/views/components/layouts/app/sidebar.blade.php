@@ -1,6 +1,6 @@
 @props(['title' => 'My Invoice Tracker'])
 
-@php($dashboardName = request()->routeIs('dashboard') ? (auth()->user()->business_name ?: auth()->user()->name) : null)
+@php($workspaceName = auth()->user()->business_name ?: auth()->user()->name)
 
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -9,11 +9,7 @@
 <flux:sidebar sticky stashable class="business-sidebar border-r border-white/10 bg-[#0c2118]! text-white! print:hidden">
 <flux:sidebar.toggle class="lg:hidden" icon="x-mark" />
 <a href="{{ route('dashboard') }}" class="flex items-center gap-3 px-2 py-5" wire:navigate>
-    @if($dashboardName)
-        <span class="min-w-0 break-words text-xl font-semibold leading-tight">{{ $dashboardName }}</span>
-    @else
-        <x-app-logo on-dark />
-    @endif
+    <span class="min-w-0 break-words text-xl font-semibold leading-tight">{{ $workspaceName }}</span>
 </a>
 <flux:navlist variant="outline" class="mt-7">
 <flux:navlist.group heading="Main" class="grid">
@@ -59,12 +55,8 @@
 <flux:header class="border-b border-zinc-200 bg-white lg:hidden dark:border-zinc-800 dark:bg-[#10261c] print:hidden">
     <flux:sidebar.toggle icon="bars-2" />
     <flux:spacer />
-    <a href="{{ route('dashboard') }}" class="min-w-0" aria-label="{{ $dashboardName ? $dashboardName.' dashboard' : 'My Invoice Tracker dashboard' }}" wire:navigate>
-        @if($dashboardName)
-            <span class="block break-words px-2 py-4 text-right text-sm font-semibold leading-tight">{{ $dashboardName }}</span>
-        @else
-            <x-app-logo />
-        @endif
+    <a href="{{ route('dashboard') }}" class="min-w-0" aria-label="{{ $workspaceName }} dashboard" wire:navigate>
+        <span class="block break-words px-2 py-4 text-right text-sm font-semibold leading-tight">{{ $workspaceName }}</span>
     </a>
 </flux:header>
 {{ $slot }}

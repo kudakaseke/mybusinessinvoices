@@ -47,18 +47,22 @@ test('settings replaces and removes a logo and rejects other files', function ()
     expect($user->fresh()->business_logo_path)->toBeNull();
 });
 
-test('the dashboard shows the saved business name in both layouts regardless of an uploaded logo', function (bool $hasLogo) {
+test('workspace pages show the saved business name in the sidebar and mobile header', function (bool $hasLogo) {
     Storage::fake('local');
     $owner = User::factory()->create(['business_name' => 'Bright & Co']);
     if ($hasLogo) {
         $owner->update(['business_logo_path' => logoUpload()->store('business-logos/'.$owner->id, 'local')]);
     }
 
-    $this->actingAs($owner)->get('/dashboard')->assertOk()
-        ->assertSee('class="min-w-0 break-words text-xl font-semibold leading-tight">Bright &amp; Co</span>', false)
-        ->assertSee('aria-label="Bright &amp; Co dashboard"', false)
-        ->assertSee('class="block break-words px-2 py-4 text-right text-sm font-semibold leading-tight">Bright &amp; Co</span>', false)
-        ->assertDontSee(asset('myit-logo-dark.png'));
+    $this->actingAs($owner);
+    foreach (['/dashboard', '/invoices', '/quotations', '/expenses', '/reports', '/settings'] as $path) {
+        $response = $this->get($path)->assertOk()
+            ->assertSee('aria-label="Bright &amp; Co dashboard"', false)
+            ->assertDontSee(asset('myit-logo-dark.png'))
+            ->assertDontSee(asset('myit-logo-transparent.png'));
+
+        expect(substr_count($response->getContent(), '>Bright &amp; Co</span>'))->toBe(2);
+    }
 })->with(['with a logo' => true, 'without a logo' => false]);
 
 test('document downloads embed the logo and fall back to the business name', function (string $kind, string $model) {
