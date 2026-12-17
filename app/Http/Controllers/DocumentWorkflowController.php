@@ -79,7 +79,8 @@ class DocumentWorkflowController extends Controller
             }
             $draft = DocumentDraft::where('user_id', $request->user()->id)->where('kind', 'invoices')->where('payload->quotation_id', $quote->id)->first();
             if (! $draft) {
-                $payload = Arr::except($quote->toArray(), ['id', 'user_id', 'quotation_number', 'subtotal', 'total', 'vat_amount', 'discount_amount', 'created_at', 'updated_at', 'notes', 'items']);
+                $payload = Arr::except($quote->toArray(), ['id', 'user_id', 'quotation_number', 'subtotal', 'total', 'vat_amount', 'discount_amount', 'created_at', 'updated_at', 'notes', 'items', 'delivery_email']);
+                $payload['customer_email'] = DocumentDelivery::recipient($quote);
                 $payload['quotation_id'] = $quote->id;
                 $payload['status'] = 'outstanding';
                 $payload['issue_date'] = today('Africa/Johannesburg')->toDateString();
@@ -98,7 +99,7 @@ class DocumentWorkflowController extends Controller
         $document = $model::where('user_id', $request->user()->id)->findOrFail($record);
         $delivery->send($document, $kind);
 
-        return back()->with('message', 'Document emailed to '.$document->customer_email.' with the PDF attached.');
+        return back()->with('message', 'Document emailed to '.DocumentDelivery::recipient($document).' with the PDF attached.');
     }
 
     public function remind(Request $request, int $record, DocumentDelivery $delivery): RedirectResponse

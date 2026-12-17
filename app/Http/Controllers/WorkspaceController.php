@@ -287,6 +287,7 @@ class WorkspaceController extends Controller
                 'name' => ['required', 'string', 'max:255'],
                 'email' => ['required', 'email', 'max:255', Rule::unique('clients')->where('user_id', $request->user()->id)->ignore($entry->id)],
                 'phone' => ['nullable', 'string', 'max:255'], 'address' => ['nullable', 'string', 'max:10000'],
+                ...($entry->exists ? ['previous_document_email' => ['nullable', 'email', 'max:255']] : []),
             ],
             'products' => [
                 'name' => ['required', 'string', 'max:255', Rule::unique('products')->where('user_id', $request->user()->id)->ignore($entry->id)],
@@ -301,6 +302,17 @@ class WorkspaceController extends Controller
             ],
         };
         $data = $request->validate($rules);
+        if ($entry instanceof Client && $entry->exists) {
+            $updatedDocuments = $this->updateClient($entry, $data);
+            $message = match (true) {
+                $updatedDocuments > 0 => 'Client saved. Updated email delivery for '.$updatedDocuments.' saved '.Str::plural('document', $updatedDocuments).'.',
+                filled($data['previous_document_email'] ?? null) => 'Client saved. No saved documents used that previous email.',
+                default => 'Record saved.',
+            };
+
+            return redirect()->route('records.index', $kind)->with('message', $message);
+        }
+
         unset($data['receipt']);
         $previousReceipt = $kind === 'expenses' ? $entry->receipt_path : null;
         $newReceipt = null;
@@ -345,6 +357,37 @@ class WorkspaceController extends Controller
         }
 
         return redirect()->route('records.index', $kind)->with('message', 'Record saved.');
+    }
+
+    /** @param array{name: string, email: string, phone?: ?string, address?: ?string, previous_document_email?: ?string} $data */
+    private function updateClient(Client $client, array $data): int
+    {
+        $previousDocumentEmail = isset($data['previous_document_email']) ? Str::lower($data['previous_document_email']) : null;
+        unset($data['previous_document_email']);
+
+        return DB::transaction(function () use ($client, $data, $previousDocumentEmail): int {
+            $current = Client::where('user_id', $client->user_id)->lockForUpdate()->findOrFail($client->id);
+            if ($previousDocumentEmail !== null && Client::where('user_id', $current->user_id)
+                ->whereKeyNot($current->id)->whereRaw('LOWER(email) = ?', [$previousDocumentEmail])->exists()) {
+                throw ValidationException::withMessages(['previous_document_email' => 'That email belongs to another saved client.']);
+            }
+
+            $previousEmails = array_unique(array_diff([Str::lower($current->email), $previousDocumentEmail], [Str::lower($data['email']), null]));
+            $current->update($data);
+            if ($previousEmails === []) {
+                return 0;
+            }
+
+            $updated = 0;
+            foreach ([Invoice::class, Quotation::class] as $document) {
+                $updated += $document::where('user_id', $current->user_id)
+                    ->whereIn(DB::raw('LOWER(COALESCE(delivery_email, customer_email))'), $previousEmails)
+                    ->toBase()
+                    ->update(['delivery_email' => $current->email]);
+            }
+
+            return $updated;
+        }, attempts: 3);
     }
 
     public function receipt(Request $request, int $record): StreamedResponse

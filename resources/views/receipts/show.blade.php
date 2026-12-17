@@ -15,7 +15,7 @@
             </div>
         </div>
         <x-save-errors />
-        <p class="text-sm text-zinc-500">Email PDF sends the receipt to {{ $invoice->customer_email }}. WhatsApp opens a message; attach the downloaded PDF before sending.</p>
+        <p class="text-sm text-zinc-500">Email PDF sends the receipt to {{ \App\DocumentDelivery::recipient($invoice) }}. Open WhatsApp and attach the downloaded PDF before sending.</p>
         <iframe title="Receipt PDF preview" src="data:application/pdf;base64,{{ $pdfData }}#zoom=100&amp;toolbar=0&amp;navpanes=0" class="min-h-[800px] w-full rounded-xl border border-zinc-200 bg-white dark:border-zinc-700"></iframe>
     </div>
 </x-layouts.app>

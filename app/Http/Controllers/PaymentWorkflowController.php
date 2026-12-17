@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\DocumentDelivery;
 use App\DocumentOperations;
 use App\DocumentPdf;
 use App\DocumentTotals;
@@ -44,13 +45,14 @@ class PaymentWorkflowController extends Controller
     {
         $payment = $this->ownedReceipt($request, $record);
         $invoice = $payment->invoice;
-        if (! filter_var($invoice->customer_email, FILTER_VALIDATE_EMAIL)) {
+        $recipient = DocumentDelivery::recipient($invoice);
+        if (! filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
             throw ValidationException::withMessages(['email' => 'This receipt does not have a valid customer email address.']);
         }
 
         $bytes = $operations->capture($request->user()->id, 'pdf', 'receipt', $payment->id, fn () => $pdf->renderReceipt($payment));
         try {
-            $operations->capture($request->user()->id, 'email', 'receipt', $payment->id, fn () => Mail::to($invoice->customer_email)->send(new BusinessDocumentMail(
+            $operations->capture($request->user()->id, 'email', 'receipt', $payment->id, fn () => Mail::to($recipient)->send(new BusinessDocumentMail(
                 'Receipt', 'RCT-'.$payment->id, $invoice->business_name, $invoice->customer_name, $invoice->currency,
                 (string) $payment->amount, $bytes, 'Receipt-'.$payment->id.'.pdf',
             )));
@@ -65,7 +67,7 @@ class PaymentWorkflowController extends Controller
             'description' => 'Receipt RCT-'.$payment->id.' emailed', 'changes' => [],
         ]));
 
-        return back()->with('message', 'Receipt emailed to '.$invoice->customer_email.' with the PDF attached.');
+        return back()->with('message', 'Receipt emailed to '.$recipient.' with the PDF attached.');
     }
 
     private function ownedReceipt(Request $request, int $record): InvoicePayment

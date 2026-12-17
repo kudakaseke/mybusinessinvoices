@@ -83,7 +83,9 @@ test('saving a document preserves drafts of the other document type', function (
 
 test('quotation conversion preserves items prevents duplicate invoices and retains the quotation', function () {
     $user = User::factory()->create();
-    $quote = Quotation::factory()->for($user)->hasItems(2)->create(['prepared_by' => 'Quotation Owner']);
+    $quote = Quotation::factory()->for($user)->hasItems(2)->create([
+        'prepared_by' => 'Quotation Owner', 'delivery_email' => 'corrected@example.com',
+    ]);
     $this->actingAs($user)->post('/quotations/'.$quote->id.'/convert')->assertRedirect();
     $draft = DocumentDraft::firstOrFail();
     $this->post('/quotations/'.$quote->id.'/convert')->assertRedirect();
@@ -93,6 +95,7 @@ test('quotation conversion preserves items prevents duplicate invoices and retai
     $this->post('/invoices', $payload)->assertSessionHasNoErrors()->assertRedirect();
     $invoice = Invoice::firstOrFail();
     expect($invoice->quotation_id)->toBe($quote->id);
+    expect($invoice->customer_email)->toBe('corrected@example.com');
     expect($invoice->items)->toHaveCount(2);
     $this->assertDatabaseCount('quotations', 1);
     $this->assertDatabaseCount('document_drafts', 0);
@@ -151,6 +154,59 @@ test('document emails send only to the owned client with an attached PDF and rec
     $this->actingAs($user)->post('/invoices/'.$invoice->id.'/email', ['email' => 'attacker@example.com'])->assertSessionHasNoErrors();
     Mail::assertSent(BusinessDocumentMail::class, fn ($mail) => $mail->hasTo($invoice->customer_email) && ! $mail->hasTo('attacker@example.com') && str_starts_with($mail->pdf, '%PDF-') && count($mail->attachments()) === 1);
     $this->assertDatabaseHas('activity_logs', ['user_id' => $user->id, 'action' => 'emailed', 'record_id' => $invoice->id]);
+});
+
+test('changing a client email updates delivery for existing documents within the same business', function (string $kind, string $model) {
+    Mail::fake();
+    $owner = User::factory()->create();
+    $client = Client::factory()->for($owner)->create(['email' => 'old@example.com']);
+    $document = $model::factory()->for($owner)->hasItems()->create(['customer_email' => 'OLD@example.com']);
+    $otherDocument = $model::factory()->create(['customer_email' => 'OLD@example.com']);
+
+    $this->actingAs($owner)->put(route('records.update', ['clients', $client->id]), [
+        'name' => $client->name, 'email' => 'corrected@example.com',
+    ])->assertRedirect(route('records.index', 'clients'))->assertSessionHasNoErrors();
+
+    $this->post(route('documents.email', [$kind, $document->id]))->assertSessionHasNoErrors()
+        ->assertSessionHas('message', 'Document emailed to corrected@example.com with the PDF attached.');
+    Mail::assertSent(BusinessDocumentMail::class, 'corrected@example.com');
+    Mail::assertSentCount(1);
+    $this->get(route('documents.show', [$kind, $document->id]))->assertOk()->assertSee('mailto:corrected%40example.com');
+    $this->assertDatabaseHas('clients', ['id' => $client->id, 'email' => 'corrected@example.com']);
+    $this->assertDatabaseHas($kind, ['id' => $document->id, 'customer_email' => 'OLD@example.com', 'delivery_email' => 'corrected@example.com']);
+    $this->assertDatabaseHas($kind, ['id' => $otherDocument->id, 'delivery_email' => null]);
+})->with([['invoices', Invoice::class], ['quotations', Quotation::class]]);
+
+test('a previous client email can be corrected after the client record was already updated', function () {
+    Mail::fake();
+    $this->freezeTime();
+    $owner = User::factory()->create();
+    $client = Client::factory()->for($owner)->create(['email' => 'corrected@example.com']);
+    $invoice = Invoice::factory()->for($owner)->hasItems()->create([
+        'customer_email' => 'old@example.com', 'issue_date' => today()->subMonth(), 'due_date' => today()->subWeek(),
+    ]);
+    $payment = InvoicePayment::factory()->for($invoice)->create(['amount' => '25.00']);
+
+    $this->actingAs($owner)->put(route('records.update', ['clients', $client->id]), [
+        'name' => $client->name, 'email' => $client->email, 'previous_document_email' => 'old@example.com',
+    ])->assertSessionHasNoErrors();
+
+    $this->post(route('receipts.email', $payment->id))->assertSessionHasNoErrors();
+    $this->post(route('invoices.remind', $invoice->id))->assertSessionHasNoErrors();
+    Mail::assertSent(BusinessDocumentMail::class, fn ($mail) => $mail->documentLabel === 'Receipt' && $mail->hasTo('corrected@example.com'));
+    Mail::assertSent(BusinessDocumentMail::class, fn ($mail) => $mail->reminder && $mail->hasTo('corrected@example.com'));
+});
+
+test('a previous document email cannot be taken from another saved client', function () {
+    $owner = User::factory()->create();
+    $client = Client::factory()->for($owner)->create();
+    $otherClient = Client::factory()->for($owner)->create(['email' => 'other@example.com']);
+
+    $this->actingAs($owner)->put(route('records.update', ['clients', $client->id]), [
+        'name' => $client->name, 'email' => 'corrected@example.com', 'previous_document_email' => mb_strtoupper($otherClient->email),
+    ])->assertSessionHasErrors('previous_document_email');
+
+    $this->assertDatabaseHas('clients', ['id' => $client->id, 'email' => $client->email]);
 });
 
 test('SMTP failures are shown without falsely recording delivery', function () {
